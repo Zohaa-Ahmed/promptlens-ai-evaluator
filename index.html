@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PromptLens — AI Prompt &amp; Output Evaluator</title>
+  <meta name="description" content="Compare weak vs. engineered prompts, inspect hallucination risks, score AI-generated outputs against a 5-point rubric, and analyze your own prompts client-side." />
+  <meta name="author" content="Zoha Ahmed" />
+  <meta property="og:title" content="PromptLens — AI Prompt &amp; Output Evaluator" />
+  <meta property="og:description" content="Interactive client-side workbench for comparing prompts, catching hallucinations, and scoring AI outputs." />
+  <meta property="og:type" content="website" />
+
+  <!-- Inline SVG Favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2309090b'/%3E%3Ccircle cx='14.5' cy='14.5' r='7.5' fill='none' stroke='%2310b981' stroke-width='2.5'/%3E%3Cpath d='M20 20l5.5 5.5' stroke='%23fafafa' stroke-width='2.5' stroke-linecap='round'/%3E%3Ccircle cx='14.5' cy='14.5' r='2.5' fill='%2310b981'/%3E%3C/svg%3E" />
+
+  <!-- Prevent theme flash before paint (dark-mode-first) -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('promptlens-theme');
+        if (saved === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <!-- Custom Design System & Self-Contained Styles (zero CDN failure risk) -->
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Sticky Top Navigation -->
+  <header class="site-header sticky top-0 z-40">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+      <!-- Brand -->
+      <a href="#top" class="flex items-center gap-2.5 shrink-0 group" aria-label="PromptLens home">
+        <span class="w-8 h-8 rounded-lg bg-zinc-900 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-center shadow-sm">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6" stroke="#10b981" stroke-width="2.2" />
+            <circle cx="10.5" cy="10.5" r="2" fill="#10b981" />
+            <path d="M15.2 15.2L20 20" stroke="#fafafa" stroke-width="2.2" stroke-linecap="round" />
+          </svg>
+        </span>
+        <span class="flex flex-col leading-tight">
+          <span class="text-sm font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">PromptLens</span>
+          <span class="text-[11px] text-zinc-500 dark:text-zinc-400 hidden sm:block">AI Prompt &amp; Output Evaluator</span>
+        </span>
+      </a>
+
+      <!-- Desktop Nav Links -->
+      <nav aria-label="Primary navigation" class="hidden md:flex items-center gap-1">
+        <a href="#compare" class="px-3 py-1.5 rounded-md text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors">
+          Compare Prompts
+        </a>
+        <a href="#evaluator" class="px-3 py-1.5 rounded-md text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors">
+          Output Evaluator
+        </a>
+        <a href="#analyzer" class="px-3 py-1.5 rounded-md text-sm font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 hover:bg-zinc-100 dark:hover:bg-zinc-800/70 transition-colors">
+          Prompt Analyzer
+        </a>
+      </nav>
+
+      <!-- Utility Controls -->
+      <div class="flex items-center gap-2">
+        <button
+          id="theme-toggle"
+          type="button"
+          class="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-white transition-colors"
+          aria-label="Switch to light mode"
+          title="Toggle Dark / Light mode"
+        >
+          <!-- Sun icon (shown in dark mode) -->
+          <svg id="icon-sun" class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <!-- Moon icon (shown in light mode) -->
+          <svg id="icon-moon" class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+          </svg>
+        </button>
+
+        <a
+          href="https://github.com/Zohaa-Ahmed"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:border-zinc-300 dark:hover:border-zinc-700 hover:text-zinc-950 dark:hover:text-white transition-colors"
+          aria-label="View Zoha Ahmed on GitHub"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+          </svg>
+          <span class="hidden sm:inline">GitHub</span>
+        </a>
+
+        <!-- Mobile Menu Toggle -->
+        <button
+          id="mobile-menu-toggle"
+          type="button"
+          class="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+          aria-label="Open navigation menu"
+        >
+          <svg id="menu-open-icon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+          <svg id="menu-close-icon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <path d="M6 6l12 12M18 6L6 18"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Dropdown Nav -->
+    <div id="mobile-nav" class="md:hidden hidden border-t border-zinc-200 dark:border-zinc-800 px-4 py-3 bg-white/95 dark:bg-zinc-950/95">
+      <nav class="flex flex-col gap-1" aria-label="Mobile navigation">
+        <a href="#compare" class="mobile-nav-link px-3 py-2 rounded-md text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70">Compare Prompts</a>
+        <a href="#evaluator" class="mobile-nav-link px-3 py-2 rounded-md text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70">Output Evaluator</a>
+        <a href="#analyzer" class="mobile-nav-link px-3 py-2 rounded-md text-sm font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800/70">Prompt Analyzer</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top" class="flex-1">
+
+    <!-- Hero Section -->
+    <section class="hero-backdrop border-b border-zinc-200 dark:border-zinc-800/80">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+        <div class="max-w-3xl">
+          <h1 class="text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-zinc-950 dark:text-zinc-50 leading-[1.12]">
+            Compare weak vs. engineered prompts and catch AI flaws before they ship.
+          </h1>
+          <p class="mt-4 text-base sm:text-[17px] text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
+            PromptLens is a client-side workbench for inspecting hallucination risks, contrasting naive and structured prompts side by side, and scoring AI-generated outputs with an objective quality rubric.
+          </p>
+
+          <div class="mt-6 flex flex-wrap items-center gap-3">
+            <a href="#compare" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium transition-colors shadow-sm">
+              Explore Comparisons
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14M12 5l7 7-7 7"></path>
+              </svg>
+            </a>
+            <a href="#evaluator" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-100 hover:border-zinc-400 dark:hover:border-zinc-600 text-sm font-medium transition-colors">
+              Score an Output
+            </a>
+          </div>
+
+          <div class="mt-7 pt-5 border-t border-zinc-200/80 dark:border-zinc-800/80 flex flex-wrap gap-x-6 gap-y-2 text-xs font-mono text-zinc-500 dark:text-zinc-400">
+            <span>5 real-world tasks</span>
+            <span>5-point eval rubric</span>
+            <span>Instant prompt analyzer</span>
+            <span>100% client-side · Zero API keys</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section A: Side-by-Side Prompt Comparison -->
+    <section id="compare" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16 scroll-mt-16">
+      <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
+        <div>
+          <p class="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-medium">01 / Side-by-Side Comparison</p>
+          <h2 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+            Prompt Engineering Diff
+          </h2>
+          <p class="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
+            Select a real-world task to inspect how structure, constraints, and grounding transform unreliable outputs into production-ready results.
+          </p>
+        </div>
+
+        <!-- Score delta summary -->
+        <div id="comparison-delta" class="inline-flex items-center gap-3 px-3.5 py-2 rounded-lg surface-subtle text-xs font-mono shrink-0 self-start md:self-auto">
+          <span class="text-rose-600 dark:text-rose-400 font-medium" id="delta-basic">Basic: 36%</span>
+          <span class="text-zinc-400">→</span>
+          <span class="text-emerald-600 dark:text-emerald-400 font-medium" id="delta-engineered">Engineered: 96%</span>
+          <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-semibold" id="delta-gain">+60 pts</span>
+        </div>
+      </div>
+
+      <!-- Task Selector Tabs -->
+      <div id="task-tabs" role="tablist" aria-label="Prompt evaluation tasks" class="flex flex-wrap gap-2 mb-6">
+        <!-- Populated by app.js -->
+      </div>
+
+      <!-- Active Task Description & Collapsible Source Context -->
+      <div id="task-meta-bar" class="surface-card rounded-xl p-4 mb-5">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 id="active-task-title" class="text-base font-semibold text-zinc-950 dark:text-zinc-50"></h3>
+              <span id="active-task-category" class="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"></span>
+              <span id="active-task-focus" class="text-[11px] font-mono px-2 py-0.5 rounded bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"></span>
+            </div>
+            <p id="active-task-description" class="mt-1 text-sm text-zinc-600 dark:text-zinc-400"></p>
+          </div>
+          <button
+            id="toggle-source-btn"
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/80 text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors shrink-0 self-start sm:self-center"
+            aria-expanded="true"
+            aria-controls="source-context-panel"
+          >
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+              <path d="M14 2v6h6"></path>
+            </svg>
+            <span id="toggle-source-label">Hide Source Input</span>
+          </button>
+        </div>
+
+        <div id="source-context-panel" class="mt-3 pt-3 border-t border-zinc-200 dark:border-zinc-800">
+          <div class="flex items-center justify-between mb-1.5">
+            <span id="source-context-label" class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400"></span>
+            <button
+              id="copy-source-btn"
+              type="button"
+              class="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+            >
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+              </svg>
+              Copy Input
+            </button>
+          </div>
+          <pre id="source-context-code" class="code-surface code-scroll rounded-lg p-3 text-xs font-mono-code leading-relaxed text-zinc-800 dark:text-zinc-200 whitespace-pre"></pre>
+        </div>
+      </div>
+
+      <!-- Mobile Card Switcher (visible below lg) -->
+      <div class="lg:hidden grid grid-cols-2 p-1 rounded-lg bg-zinc-200/70 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 mb-4" role="tablist" aria-label="Comparison view switch">
+        <button id="mobile-tab-basic" type="button" role="tab" aria-selected="true" class="mobile-tab-btn py-2 text-xs font-semibold rounded-md">
+          Basic Prompt
+        </button>
+        <button id="mobile-tab-engineered" type="button" role="tab" aria-selected="false" class="mobile-tab-btn py-2 text-xs font-semibold rounded-md">
+          Engineered Prompt
+        </button>
+      </div>
+
+      <!-- Side-by-Side Comparison Grid -->
+      <div id="comparison-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
+
+        <!-- Left Card: Basic Prompt -->
+        <article id="card-basic" class="surface-card rounded-xl p-5 flex lg:flex flex-col gap-4 panel-animate">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="inline-block w-2 h-2 rounded-full bg-rose-500" aria-hidden="true"></span>
+                <h3 class="text-sm font-semibold text-zinc-950 dark:text-zinc-50">Basic Prompt</h3>
+                <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-rose-500/12 text-rose-700 dark:text-rose-300 border border-rose-500/25">Unstructured</span>
+              </div>
+              <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Vague instruction with missing guardrails and schema.</p>
+            </div>
+            <span id="basic-score-badge" class="text-xs font-mono font-semibold px-2 py-1 rounded-md bg-rose-500/12 text-rose-700 dark:text-rose-300 shrink-0"></span>
+          </div>
+
+          <!-- Prompt Box -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Prompt</span>
+              <button
+                id="copy-basic-prompt"
+                type="button"
+                class="copy-btn inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors"
+                aria-label="Copy basic prompt"
+              >
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span>Copy</span>
+              </button>
+            </div>
+            <div id="basic-prompt-text" class="code-surface rounded-lg p-3.5 text-[13px] font-mono-code leading-relaxed text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap break-words"></div>
+          </div>
+
+          <!-- Flawed Output Box -->
+          <div class="flex-1 flex flex-col">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Typical Flawed Output</span>
+              <div class="flex items-center gap-3">
+                <button
+                  id="send-basic-eval"
+                  type="button"
+                  class="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+                >
+                  Evaluate →
+                </button>
+                <button
+                  id="copy-basic-output"
+                  type="button"
+                  class="copy-btn inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors"
+                  aria-label="Copy basic output"
+                >
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  <span>Copy</span>
+                </button>
+              </div>
+            </div>
+            <pre id="basic-output-code" class="code-surface code-scroll rounded-lg p-3.5 text-xs font-mono-code leading-relaxed text-zinc-800 dark:text-zinc-200 flex-1 whitespace-pre-wrap break-words"></pre>
+          </div>
+
+          <!-- Issues Detected -->
+          <div class="pt-3 border-t border-zinc-200 dark:border-zinc-800">
+            <h4 class="text-[11px] font-mono uppercase tracking-wider text-rose-600 dark:text-rose-400 font-medium mb-2.5">
+              Issues Detected
+            </h4>
+            <ul id="basic-issues-list" class="space-y-2">
+              <!-- Populated by app.js -->
+            </ul>
+          </div>
+        </article>
+
+        <!-- Right Card: Engineered Prompt -->
+        <article id="card-engineered" class="surface-card rounded-xl p-5 flex flex-col gap-4 panel-animate hidden lg:flex">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="inline-block w-2 h-2 rounded-full bg-emerald-500" aria-hidden="true"></span>
+                <h3 class="text-sm font-semibold text-zinc-950 dark:text-zinc-50">Engineered Prompt</h3>
+                <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">Structured</span>
+              </div>
+              <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">Hover or click any technique badge to inspect why it works.</p>
+            </div>
+            <span id="engineered-score-badge" class="text-xs font-mono font-semibold px-2 py-1 rounded-md bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 shrink-0"></span>
+          </div>
+
+          <!-- Interactive Technique Badges + Tooltip Explanation Bar -->
+          <div>
+            <div id="technique-badges" class="flex flex-wrap gap-1.5" role="group" aria-label="Prompt engineering techniques used">
+              <!-- Populated by app.js -->
+            </div>
+            <div
+              id="technique-tooltip"
+              class="mt-2.5 rounded-lg px-3 py-2 text-xs leading-relaxed surface-subtle text-zinc-700 dark:text-zinc-300 min-h-[2.75rem] flex items-center"
+              aria-live="polite"
+            >
+              Hover or click a technique badge above to see how it improves reliability and reduces hallucinations.
+            </div>
+          </div>
+
+          <!-- Prompt Box (Toggle Annotated vs Raw Copy View) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <div class="flex items-center gap-2">
+                <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Prompt</span>
+                <button
+                  id="toggle-raw-prompt"
+                  type="button"
+                  class="text-[11px] font-medium px-1.5 py-0.5 rounded border border-zinc-200 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors"
+                >
+                  View Raw
+                </button>
+              </div>
+              <button
+                id="copy-engineered-prompt"
+                type="button"
+                class="copy-btn inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-300 transition-colors"
+                aria-label="Copy engineered prompt"
+              >
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <span>Copy Prompt</span>
+              </button>
+            </div>
+            <!-- Annotated Segmented View -->
+            <div id="engineered-prompt-annotated" class="code-surface rounded-lg p-2.5 flex flex-col gap-1.5 text-[12.5px] font-mono-code leading-relaxed">
+              <!-- Populated by app.js -->
+            </div>
+            <!-- Raw Prompt View -->
+            <pre id="engineered-prompt-raw" class="hidden code-surface code-scroll rounded-lg p-3.5 text-xs font-mono-code leading-relaxed text-zinc-800 dark:text-zinc-200 whitespace-pre-wrap break-words"></pre>
+          </div>
+
+          <!-- Verified Output Box -->
+          <div class="flex-1 flex flex-col">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Accurate, Verified Output</span>
+              <div class="flex items-center gap-3">
+                <button
+                  id="send-engineered-eval"
+                  type="button"
+                  class="text-[11px] font-medium text-zinc-500 dark:text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+                >
+                  Evaluate →
+                </button>
+                <button
+                  id="copy-engineered-output"
+                  type="button"
+                  class="copy-btn inline-flex items-center gap-1 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-50 transition-colors"
+                  aria-label="Copy engineered output"
+                >
+                  <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  <span>Copy</span>
+                </button>
+              </div>
+            </div>
+            <pre id="engineered-output-code" class="code-surface code-scroll rounded-lg p-3.5 text-xs font-mono-code leading-relaxed text-zinc-800 dark:text-zinc-200 flex-1 whitespace-pre-wrap break-words"></pre>
+          </div>
+
+          <!-- Why This Works -->
+          <div class="pt-3 border-t border-zinc-200 dark:border-zinc-800">
+            <h4 class="text-[11px] font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-medium mb-2.5">
+              Why This Works
+            </h4>
+            <ul id="engineered-strengths-list" class="space-y-2">
+              <!-- Populated by app.js -->
+            </ul>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- Section B: Live AI Output Evaluator -->
+    <section id="evaluator" class="border-t border-zinc-200 dark:border-zinc-800/80 py-12 sm:py-16 scroll-mt-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
+          <div>
+            <p class="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-medium">02 / Live Scorecard</p>
+            <h2 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+              AI Output Evaluator
+            </h2>
+            <p class="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
+              Paste any model output and grade it across five reliability dimensions to generate an instant verdict and exportable Markdown QA report.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="load-sample-btn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+            >
+              Load Sample Output
+            </button>
+            <button
+              id="eval-reset-btn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors"
+            >
+              Reset
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Output Input Column -->
+          <div class="lg:col-span-5 surface-card rounded-xl p-5 flex flex-col gap-4">
+            <div class="flex items-center justify-between gap-2">
+              <label for="eval-label-input" class="text-xs font-medium text-zinc-700 dark:text-zinc-300">Evaluation Label <span class="text-zinc-400 font-normal">(optional)</span></label>
+              <span id="eval-json-status" class="text-[11px] font-mono hidden"></span>
+            </div>
+            <input
+              id="eval-label-input"
+              type="text"
+              placeholder="e.g., Support Policy Answer — Run #4"
+              class="w-full rounded-lg px-3 py-2 text-sm code-surface text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+            />
+
+            <div>
+              <div class="flex items-center justify-between mb-1.5">
+                <label for="eval-output-input" class="text-xs font-medium text-zinc-700 dark:text-zinc-300">AI Output to Evaluate</label>
+                <span id="eval-output-stats" class="text-[11px] font-mono text-zinc-500 dark:text-zinc-400">0 words</span>
+              </div>
+              <textarea
+                id="eval-output-input"
+                rows="10"
+                placeholder="Paste any AI-generated response, code block, email summary, or JSON payload here — or click 'Load Sample Output' above..."
+                class="w-full rounded-lg p-3.5 text-xs font-mono-code leading-relaxed code-surface text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 resize-y"
+              ></textarea>
+            </div>
+
+            <!-- Live structural signals -->
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div class="surface-subtle rounded-lg py-2 px-2">
+                <div id="signal-lines" class="text-sm font-mono font-semibold text-zinc-900 dark:text-zinc-100">0</div>
+                <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Lines</div>
+              </div>
+              <div class="surface-subtle rounded-lg py-2 px-2">
+                <div id="signal-hedging" class="text-sm font-mono font-semibold text-zinc-900 dark:text-zinc-100">0</div>
+                <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Hedge Terms</div>
+              </div>
+              <div class="surface-subtle rounded-lg py-2 px-2">
+                <div id="signal-format" class="text-sm font-mono font-semibold text-zinc-900 dark:text-zinc-100">—</div>
+                <div class="text-[10px] font-mono uppercase tracking-wider text-zinc-500">Format</div>
+              </div>
+            </div>
+
+            <div>
+              <label for="eval-notes-input" class="block text-xs font-medium text-zinc-700 dark:text-zinc-300 mb-1.5">Reviewer Notes <span class="text-zinc-400 font-normal">(included in summary)</span></label>
+              <input
+                id="eval-notes-input"
+                type="text"
+                placeholder="e.g., Verify refund window against Policy v2.4 before publishing."
+                class="w-full rounded-lg px-3 py-2 text-xs code-surface text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+              />
+            </div>
+          </div>
+
+          <!-- Rubric & Score Column -->
+          <div class="lg:col-span-7 surface-card rounded-xl p-5 flex flex-col gap-5">
+            <!-- Overall Score Banner -->
+            <div class="surface-subtle rounded-xl p-4 sm:p-5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Overall Quality Score</span>
+                  <div class="mt-1 flex items-baseline gap-2.5">
+                    <span id="eval-score-percent" class="text-4xl font-bold font-mono tracking-tight text-zinc-950 dark:text-zinc-50">80%</span>
+                    <span id="eval-score-raw" class="text-xs font-mono text-zinc-500 dark:text-zinc-400">20 / 25 pts</span>
+                  </div>
+                </div>
+                <span
+                  id="eval-verdict-badge"
+                  class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border self-start sm:self-center"
+                >
+                  Needs Refinement
+                </span>
+              </div>
+
+              <!-- Animated Progress Bar -->
+              <div class="mt-4 h-2.5 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="80" id="eval-progress-track">
+                <div id="eval-progress-bar" class="h-full rounded-full meter-fill bg-amber-500" style="width: 80%;"></div>
+              </div>
+              <div class="mt-1.5 flex justify-between text-[10px] font-mono text-zinc-500">
+                <span>0% · Reject</span>
+                <span>60% · Refine</span>
+                <span>85% · Production Ready</span>
+              </div>
+            </div>
+
+            <!-- 5 Criteria Sliders & Stepper Buttons -->
+            <div id="rubric-list" class="space-y-4">
+              <!-- Populated by app.js -->
+            </div>
+
+            <!-- Action Footer -->
+            <div class="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
+              <p class="text-xs text-zinc-500 dark:text-zinc-400">Scores update live. Copy a formatted QA report ready for PRs or docs.</p>
+              <button
+                id="copy-eval-summary-btn"
+                type="button"
+                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors shadow-sm"
+              >
+                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                Copy Evaluation Summary
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section C: Instant "Test Your Own Prompt" Heuristic Analyzer -->
+    <section id="analyzer" class="border-t border-zinc-200 dark:border-zinc-800/80 py-12 sm:py-16 scroll-mt-16">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6">
+          <div>
+            <p class="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-medium">03 / Heuristic Sandbox</p>
+            <h2 class="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-950 dark:text-zinc-50">
+              Test Your Own Prompt
+            </h2>
+            <p class="mt-1.5 text-sm text-zinc-600 dark:text-zinc-400">
+              Type or paste a draft prompt to get instant client-side structural feedback across five prompt-engineering pillars.
+            </p>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              id="analyzer-try-example"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-800 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+            >
+              Try Example
+            </button>
+            <button
+              id="analyzer-try-weak"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors"
+            >
+              Try Weak Draft
+            </button>
+            <button
+              id="analyzer-clear-btn"
+              type="button"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium border border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 transition-colors"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- Draft Prompt Input -->
+          <div class="lg:col-span-7 surface-card rounded-xl p-5 flex flex-col gap-3">
+            <div class="flex items-center justify-between">
+              <label for="analyzer-input" class="text-xs font-medium text-zinc-700 dark:text-zinc-300">Your Draft Prompt</label>
+              <div class="flex items-center gap-3 text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                <span id="analyzer-word-count">0 words</span>
+                <span id="analyzer-token-est">~0 tokens</span>
+              </div>
+            </div>
+            <textarea
+              id="analyzer-input"
+              rows="11"
+              placeholder="Write or paste a prompt here... e.g. 'Role: You are a senior Python engineer. Given the snippet below, fix the bug without changing public signatures. Return JSON with keys: cause, fix, test.'"
+              class="w-full rounded-lg p-4 text-[13px] font-mono-code leading-relaxed code-surface text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 resize-y"
+            ></textarea>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+              <span>Analyzed 100% locally in your browser using rule-based heuristics.</span>
+              <button
+                id="copy-analyzer-prompt"
+                type="button"
+                class="inline-flex items-center gap-1 text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+              >
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                Copy Draft
+              </button>
+            </div>
+          </div>
+
+          <!-- Strength Meter & Checklist -->
+          <div class="lg:col-span-5 surface-card rounded-xl p-5 flex flex-col gap-4">
+            <div class="surface-subtle rounded-xl p-4">
+              <div class="flex items-center justify-between gap-3">
+                <span class="text-[11px] font-mono uppercase tracking-wider text-zinc-500 dark:text-zinc-400">Prompt Strength</span>
+                <span id="analyzer-strength-badge" class="text-xs font-semibold font-mono px-2.5 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                  Empty
+                </span>
+              </div>
+              <div class="mt-2 flex items-baseline gap-2">
+                <span id="analyzer-score-num" class="text-3xl font-bold font-mono text-zinc-950 dark:text-zinc-50">0</span>
+                <span class="text-xs font-mono text-zinc-500">/ 100 · <span id="analyzer-passed-count">0 of 5 checks</span></span>
+              </div>
+              <div class="mt-3 h-2 w-full rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                <div id="analyzer-meter-bar" class="h-full rounded-full meter-fill bg-zinc-400" style="width: 0%;"></div>
+              </div>
+            </div>
+
+            <ul id="analyzer-checklist" class="space-y-2.5" aria-live="polite">
+              <!-- Populated by app.js -->
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="border-t border-zinc-200 dark:border-zinc-800 bg-white/60 dark:bg-zinc-950/60">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500 dark:text-zinc-400">
+      <div class="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
+        <span class="font-semibold text-zinc-900 dark:text-zinc-100">PromptLens</span>
+        <span aria-hidden="true">·</span>
+        <span>Built by <a href="https://github.com/Zohaa-Ahmed" target="_blank" rel="noopener noreferrer" class="font-medium text-zinc-700 dark:text-zinc-200 hover:text-emerald-600 dark:hover:text-emerald-400 underline underline-offset-2">Zoha Ahmed</a></span>
+      </div>
+      <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 font-mono text-[11px]">
+        <span>HTML5 • CSS3 • Vanilla JS</span>
+        <span aria-hidden="true">·</span>
+        <a href="https://github.com/Zohaa-Ahmed/promptlens-ai-evaluator" target="_blank" rel="noopener noreferrer" class="hover:text-zinc-900 dark:hover:text-zinc-100 transition-colors">Source Repo ↗</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Scripts -->
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
