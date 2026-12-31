@@ -6,8 +6,8 @@ Built by **[Zoha Ahmed](https://github.com/Zohaa-Ahmed)** to demonstrate practic
 
 ## Live Demo
 
-- **Live Site:** _Deploying shortly via GitHub Pages_
-- **Repository:** `https://github.com/Zohaa-Ahmed/promptlens-ai-evaluator`
+- **Live Site:** https://zohaa-ahmed.github.io/promptlens-ai-evaluator/
+- **Repository:** https://github.com/Zohaa-Ahmed/promptlens-ai-evaluator
 
 ## Features
 
